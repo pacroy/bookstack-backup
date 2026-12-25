@@ -30,7 +30,6 @@ cleanup_backup_files_on_exit() {
 [ -z "$WIKI_NAMESPACE" ] && echo "ERROR: Environment variable WIKI_NAMESPACE is not set" && exit 1
 [ -z "$MYSQL_APP_LABEL" ] && echo "ERROR: Environment variable MYSQL_APP_LABEL is not set" && exit 1
 [ -z "$BOOKSTACK_APP_LABEL" ] && echo "ERROR: Environment variable BOOKSTACK_APP_LABEL is not set" && exit 1
-MYSQL_PASSWORD="${MYSQL_PASSWORD:-secret}"
 MYSQL_CONTAINER="bookstack-mysql"
 BOOKSTACK_CONTAINER="bookstack"
 
@@ -54,19 +53,28 @@ MYSQL_POD_NAME="$(echo "${MYSQL_PODS}" | head -1 | grep -o '[^/]*$')"
 printf "Copying BookStack MySQL DB from %s ... " "$MYSQL_POD_NAME"
 start_clock
 USER_DATABASE_LIST="$(
+	# shellcheck disable=SC2016
 	kubectl exec --quiet --context "$KUBE_CONTEXT" --namespace="$WIKI_NAMESPACE" --container="$MYSQL_CONTAINER" "$MYSQL_POD_NAME" -- \
-		env MYSQL_PWD="$MYSQL_PASSWORD" mysql --batch --skip-column-names -e "SHOW DATABASES" |
+		sh -c 'if [ -z "${MYSQL_ROOT_PASSWORD:-}" ]; then echo "ERROR: MYSQL_ROOT_PASSWORD is not set in the MySQL container" >&2; exit 1; fi
+			export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"
+			exec mysql --user=root --batch --skip-column-names -e "SHOW DATABASES"' |
 		awk '$0 !~ /^(information_schema|mysql|performance_schema|sys)$/'
 )"
 if [ -z "$USER_DATABASE_LIST" ]; then
 	echo "ERROR: No non-system databases found to backup on $MYSQL_POD_NAME." >&2
 	exit "$EXIT_NO_DATABASES"
 fi
-readarray -t USER_DATABASES <<<"$USER_DATABASE_LIST"
+USER_DATABASES=()
+while IFS= read -r database; do
+	USER_DATABASES+=("$database")
+done <<<"$USER_DATABASE_LIST"
 mkdir -p ./backup
 trap cleanup_backup_files_on_exit EXIT
+# shellcheck disable=SC2016
 kubectl exec --quiet --context "$KUBE_CONTEXT" --namespace="$WIKI_NAMESPACE" --container="$MYSQL_CONTAINER" "$MYSQL_POD_NAME" -- \
-	env MYSQL_PWD="$MYSQL_PASSWORD" mysqldump --databases "${USER_DATABASES[@]}" --routines --triggers --events --result-file=/root/bookstack.sql
+	sh -c 'if [ -z "${MYSQL_ROOT_PASSWORD:-}" ]; then echo "ERROR: MYSQL_ROOT_PASSWORD is not set in the MySQL container" >&2; exit 1; fi
+		export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"
+		exec mysqldump --user=root --databases "$@" --routines --triggers --events --result-file=/root/bookstack.sql' sh "${USER_DATABASES[@]}"
 kubectl cp --context "$KUBE_CONTEXT" --namespace "$WIKI_NAMESPACE" -c "$MYSQL_CONTAINER" \
 	"$MYSQL_POD_NAME:/root/bookstack.sql" ./backup/bookstack.sql
 kubectl exec --quiet --context "$KUBE_CONTEXT" --namespace="$WIKI_NAMESPACE" --container="$MYSQL_CONTAINER" "$MYSQL_POD_NAME" -- \
