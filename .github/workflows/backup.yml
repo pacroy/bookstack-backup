@@ -28,6 +28,7 @@ env:
   KUBE_CONTEXT: ${{ secrets.KUBE_CONTEXT }}
   WIKI_NAMESPACE: ${{ secrets.WIKI_NAMESPACE }}
   MYSQL_APP_LABEL: ${{ secrets.MYSQL_APP_LABEL }}
+  MYSQL_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
   BOOKSTACK_APP_LABEL: ${{ secrets.BOOKSTACK_APP_LABEL }}
   BLOB_CONTAINER_NAME: ${{ secrets.BLOB_CONTAINER_NAME }}
   STORAGE_ACCOUNT_NAME: ${{ secrets.STORAGE_ACCOUNT_NAME }}
@@ -69,6 +70,7 @@ jobs:
 
           check_variable "WIKI_NAMESPACE"
           check_variable "MYSQL_APP_LABEL"
+          check_variable "MYSQL_PASSWORD"
           check_variable "BOOKSTACK_APP_LABEL"
 
           check_variable "BLOB_CONTAINER_NAME"
