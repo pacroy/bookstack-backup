@@ -92,6 +92,7 @@ bash -e <(curl -s https://raw.githubusercontent.com/pacroy/bookstack-backup/main
 | KUBE_CONTEXT          | Kubeconfig contexts.context.name                                  |
 | KUBE_USER_TOKEN       | *Optional.* Kubeconfig users.user.token                           |
 | MYSQL_APP_LABEL       | MySQL pod label e.g. `release-mysql`                              |
+| MYSQL_PASSWORD        | MySQL password used for backup                                    |
 | SENDGRID_API_KEY      | SendGrid API Key for sending email notification                   |
 | SENDGRID_RECIPIENTS   | Recipient email address(es), separated by semicolon               |
 | SENDGRID_SENDER       | Verified sender email address                                     |
@@ -121,6 +122,7 @@ Use either `KUBE_USER_TOKEN`, or `KUBE_CLIENT_CERT` together with `KUBE_CLIENT_K
 | KUBE_CONTEXT          | Kubeconfig contexts.context.name                                      |
 | KUBE_USER_TOKEN       | *Optional.* Kubeconfig users.user.token                               |
 | MYSQL_APP_LABEL       | MySQL pod label e.g. `release-mysql`                                  |
+| MYSQL_PASSWORD        | MySQL password used for restore                                       |
 | STORAGE_ACCOUNT_NAME  | Azure storage account name for downloading backup files               |
 | WIKI_NAMESPACE        | Kubernetes namespace containing bookstack release                     |
 | UPDATE_HOST_FROM      | *Optional.* Domain to search in the URLs.                             |
