@@ -24,9 +24,12 @@ This repository contains bash scripts and GitHub Actions workflows to back up an
     backup/storage.tgz
     ```
 
-Both scripts authenticate as MySQL `root` using `MYSQL_ROOT_PASSWORD` already present in the MySQL container. In the Helm chart, this comes from `secrets.database.name` and `secrets.database.rootPasswordKey` (default key `root-password`), not the application user's `password` key. Configure the Secret and restart the pod after changing its value; the configured password must match the existing MySQL root account. An unset or empty container variable causes an error. The scripts need their existing pod exec permissions but do not require permission to read Kubernetes Secrets.
-
-The local `MYSQL_PASSWORD` override and its `secret` default are no longer supported. Unset `MYSQL_PASSWORD` before running the scripts; non-chart deployments must provide `MYSQL_ROOT_PASSWORD` in the MySQL container. Passwords are not placed in kubectl command arguments, but are available in the container environment to suitably privileged processes.
+Both scripts authenticate as MySQL `root` using `MYSQL_ROOT_PASSWORD` already present in the MySQL container.
+In the Helm chart, this comes from `secrets.database.name` and `secrets.database.rootPasswordKey` (default key `root-password`), not the application user's `password` key.
+Configure the Secret and restart the pod after changing its value; the configured password must match the existing MySQL root account.
+An unset or empty container variable causes an error. Non-chart deployments must also provide `MYSQL_ROOT_PASSWORD` in the MySQL container.
+The scripts need their existing pod exec permissions but do not require permission to read Kubernetes Secrets.
+Passwords are not placed in kubectl command arguments, but are available in the container environment to suitably privileged processes.
 
 ### CLI Usage - Backup
 
@@ -102,7 +105,6 @@ bash -e <(curl -s https://raw.githubusercontent.com/pacroy/bookstack-backup/main
 | WIKI_NAMESPACE        | Kubernetes namespace containing bookstack release                 |
 
 Use either `KUBE_USER_TOKEN`, or `KUBE_CLIENT_CERT` together with `KUBE_CLIENT_KEY`.
-The former `MYSQL_PASSWORD` GitHub environment secret is no longer used and can be removed.
 
 1. The `Backup` workflow is configured to run every Sunday at 00:00 UTC. You can also run it manually and optionally set `is_dry_run` to skip uploading blobs.
 
@@ -131,6 +133,5 @@ The former `MYSQL_PASSWORD` GitHub environment secret is no longer used and can 
 | UPDATE_HOST_TO        | *Optional.* Domain to replace in the URLs.                            |
 
 Use either `KUBE_USER_TOKEN`, or `KUBE_CLIENT_CERT` together with `KUBE_CLIENT_KEY`.
-The former `MYSQL_PASSWORD` GitHub environment secret is no longer used and can be removed.
 
 1. Run the workflow `Restore`, provide a backup date such as `20231008`, and select the target environment.

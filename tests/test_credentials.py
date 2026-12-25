@@ -1,10 +1,12 @@
+"""Regression tests for MySQL container credentials."""
+
 import json
 import os
-from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PASSWORD = "root password ' $() ; not-an-argument"
@@ -63,18 +65,23 @@ else:
 
 
 class CredentialTests(unittest.TestCase):
+    """Exercise the scripts with a mocked Kubernetes and MySQL environment."""
+
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temp.cleanup)
-        self.work = Path(self.temp.name)
+        self.work = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.work)
         self.bin = self.work / "bin"
         self.bin.mkdir()
-        for name, content in (("kubectl", KUBECTL), ("mysql", MYSQL), ("mysqldump", MYSQL)):
+        for name, content in (
+            ("kubectl", KUBECTL),
+            ("mysql", MYSQL),
+            ("mysqldump", MYSQL),
+        ):
             path = self.bin / name
             path.write_text(content)
             path.chmod(0o755)
         self.env = os.environ.copy()
-        for name in ("MYSQL_PASSWORD", "MYSQL_ROOT_PASSWORD", "HOST_FROM", "HOST_TO"):
+        for name in ("MYSQL_ROOT_PASSWORD", "HOST_FROM", "HOST_TO"):
             self.env.pop(name, None)
         self.env.update(
             PATH=str(self.bin) + os.pathsep + self.env["PATH"],
@@ -89,29 +96,41 @@ class CredentialTests(unittest.TestCase):
         )
 
     def run_script(self, name):
+        """Run a script in the isolated mock environment."""
         return subprocess.run(
             ["bash", str(ROOT / name), "-y"],
             cwd=self.work,
             env=self.env,
             text=True,
             capture_output=True,
+            check=False,
         )
 
     def test_backup_and_restore_use_container_root_password(self):
+        """Both operations use the container password without exposing it in argv."""
         backup = self.run_script("backup.sh")
         self.assertEqual(backup.returncode, 0, backup.stderr)
         restore = self.run_script("restore.sh")
         self.assertEqual(restore.returncode, 0, restore.stderr)
-        events = [json.loads(line) for line in (self.work / "events.log").read_text().splitlines()]
-        self.assertEqual([event[0] for event in events], ["mysql", "mysqldump", "mysql"])
+        events = [
+            json.loads(line)
+            for line in (self.work / "events.log").read_text().splitlines()
+        ]
+        self.assertEqual(
+            [event[0] for event in events], ["mysql", "mysqldump", "mysql"]
+        )
         self.assertIn("bookstack", events[1])
         self.assertIn("other_db", events[1])
         self.assertNotIn("mysql", events[1])
         log = (self.work / "kubectl.log").read_text()
-        self.assertNotIn(PASSWORD, log + backup.stdout + backup.stderr + restore.stdout + restore.stderr)
+        self.assertNotIn(
+            PASSWORD,
+            log + backup.stdout + backup.stderr + restore.stdout + restore.stderr,
+        )
         self.assertNotIn("secret", log)
 
     def test_missing_or_empty_container_password_fails(self):
+        """Missing credentials fail before MySQL or restore file operations."""
         for script in ("backup.sh", "restore.sh"):
             for value in (None, ""):
                 with self.subTest(script=script, value=value):
@@ -125,17 +144,8 @@ class CredentialTests(unittest.TestCase):
                     self.assertFalse((self.work / "events.log").exists())
                     self.assertFalse((self.work / "remote.sql").exists())
 
-    def test_legacy_override_is_rejected(self):
-        self.env["MYSQL_PASSWORD"] = "old-password"
-        for script in ("backup.sh", "restore.sh"):
-            with self.subTest(script=script):
-                result = self.run_script(script)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn("MYSQL_PASSWORD is no longer used", result.stderr)
-                self.assertNotIn("old-password", result.stderr + result.stdout)
-                self.assertFalse((self.work / "kubectl.log").exists())
-
     def test_mysql_authentication_failure_is_reported(self):
+        """Authentication failures propagate to the caller."""
         self.env["MOCK_AUTH_FAIL"] = "1"
         for script in ("backup.sh", "restore.sh"):
             with self.subTest(script=script):

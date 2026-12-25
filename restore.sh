@@ -18,7 +18,6 @@ stop_clock() {
 [ -z "$WIKI_NAMESPACE" ] && echo "ERROR: Environment variable WIKI_NAMESPACE is not set" && exit 1
 [ -z "$MYSQL_APP_LABEL" ] && echo "ERROR: Environment variable MYSQL_APP_LABEL is not set" && exit 1
 [ -z "$BOOKSTACK_APP_LABEL" ] && echo "ERROR: Environment variable BOOKSTACK_APP_LABEL is not set" && exit 1
-[ -n "${MYSQL_PASSWORD:-}" ] && echo "ERROR: MYSQL_PASSWORD is no longer used; unset it and configure MYSQL_ROOT_PASSWORD in the MySQL container." >&2 && exit 1
 MYSQL_CONTAINER="bookstack-mysql"
 BOOKSTACK_CONTAINER="bookstack"
 
@@ -39,6 +38,7 @@ MYSQL_PODS="$(kubectl get pod -o name -l app="$MYSQL_APP_LABEL" --context "$KUBE
 if [ -z "$MYSQL_PODS" ]; then echo "ERROR: Cannot find any $MYSQL_APP_LABEL pod" >&2 && exit 90; fi
 MYSQL_POD_NAME="$(echo "${MYSQL_PODS}" | head -1 | grep -o '[^/]*$')"
 
+# shellcheck disable=SC2016
 kubectl exec --quiet --context "$KUBE_CONTEXT" --namespace="$WIKI_NAMESPACE" --container="$MYSQL_CONTAINER" "$MYSQL_POD_NAME" -- \
 	sh -c 'if [ -z "${MYSQL_ROOT_PASSWORD:-}" ]; then echo "ERROR: MYSQL_ROOT_PASSWORD is not set in the MySQL container" >&2; exit 1; fi'
 
@@ -62,6 +62,7 @@ else
 fi
 printf "Restoring MySQL DB on %s ... " "$MYSQL_POD_NAME"
 start_clock
+# shellcheck disable=SC2016
 kubectl exec --context="$KUBE_CONTEXT" --namespace="$WIKI_NAMESPACE" --container="$MYSQL_CONTAINER" "$MYSQL_POD_NAME" -- \
 	sh -c 'if [ -z "${MYSQL_ROOT_PASSWORD:-}" ]; then echo "ERROR: MYSQL_ROOT_PASSWORD is not set in the MySQL container" >&2; exit 1; fi
 		export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"
