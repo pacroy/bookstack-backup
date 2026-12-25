@@ -18,7 +18,7 @@ stop_clock() {
 [ -z "$WIKI_NAMESPACE" ] && echo "ERROR: Environment variable WIKI_NAMESPACE is not set" && exit 1
 [ -z "$MYSQL_APP_LABEL" ] && echo "ERROR: Environment variable MYSQL_APP_LABEL is not set" && exit 1
 [ -z "$BOOKSTACK_APP_LABEL" ] && echo "ERROR: Environment variable BOOKSTACK_APP_LABEL is not set" && exit 1
-MYSQL_PASSWORD="${MYSQL_PASSWORD:-secret}"
+[ -n "${MYSQL_PASSWORD:-}" ] && echo "ERROR: MYSQL_PASSWORD is no longer used; unset it and configure MYSQL_ROOT_PASSWORD in the MySQL container." >&2 && exit 1
 MYSQL_CONTAINER="bookstack-mysql"
 BOOKSTACK_CONTAINER="bookstack"
 
@@ -38,6 +38,9 @@ fi
 MYSQL_PODS="$(kubectl get pod -o name -l app="$MYSQL_APP_LABEL" --context "$KUBE_CONTEXT" --namespace="$WIKI_NAMESPACE")"
 if [ -z "$MYSQL_PODS" ]; then echo "ERROR: Cannot find any $MYSQL_APP_LABEL pod" >&2 && exit 90; fi
 MYSQL_POD_NAME="$(echo "${MYSQL_PODS}" | head -1 | grep -o '[^/]*$')"
+
+kubectl exec --quiet --context "$KUBE_CONTEXT" --namespace="$WIKI_NAMESPACE" --container="$MYSQL_CONTAINER" "$MYSQL_POD_NAME" -- \
+	sh -c 'if [ -z "${MYSQL_ROOT_PASSWORD:-}" ]; then echo "ERROR: MYSQL_ROOT_PASSWORD is not set in the MySQL container" >&2; exit 1; fi'
 
 printf "Copying MySQL DB Backup into %s ... " "$MYSQL_POD_NAME"
 start_clock
@@ -59,7 +62,10 @@ else
 fi
 printf "Restoring MySQL DB on %s ... " "$MYSQL_POD_NAME"
 start_clock
-kubectl exec --context="$KUBE_CONTEXT" --namespace="$WIKI_NAMESPACE" --container="$MYSQL_CONTAINER" "$MYSQL_POD_NAME" -- env MYSQL_PWD="$MYSQL_PASSWORD" bash -c "echo 'FLUSH PRIVILEGES;' >> /root/bookstack.sql && mysql < /root/bookstack.sql && rm /root/bookstack.sql"
+kubectl exec --context="$KUBE_CONTEXT" --namespace="$WIKI_NAMESPACE" --container="$MYSQL_CONTAINER" "$MYSQL_POD_NAME" -- \
+	sh -c 'if [ -z "${MYSQL_ROOT_PASSWORD:-}" ]; then echo "ERROR: MYSQL_ROOT_PASSWORD is not set in the MySQL container" >&2; exit 1; fi
+		export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"
+		echo "FLUSH PRIVILEGES;" >> /root/bookstack.sql && mysql --user=root < /root/bookstack.sql && rm /root/bookstack.sql'
 stop_clock "%s seconds\n"
 echo
 

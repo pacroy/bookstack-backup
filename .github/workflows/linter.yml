@@ -44,6 +44,9 @@ jobs:
           # Full git history is needed to get a proper list of changed files within `super-linter`
           fetch-depth: 0
 
+      - name: Test backup and restore
+        run: python3 -m unittest discover -s tests
+
       ################################
       # Run Linter against code base #
       ################################
