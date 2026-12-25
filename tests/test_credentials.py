@@ -112,13 +112,10 @@ class CredentialTests(unittest.TestCase):
         self.assertEqual(backup.returncode, 0, backup.stderr)
         restore = self.run_script("restore.sh")
         self.assertEqual(restore.returncode, 0, restore.stderr)
-        events = [
-            json.loads(line)
-            for line in (self.work / "events.log").read_text().splitlines()
-        ]
-        self.assertEqual(
-            [event[0] for event in events], ["mysql", "mysqldump", "mysql"]
-        )
+        event_lines = (self.work / "events.log").read_text().splitlines()
+        events = [json.loads(line) for line in event_lines]
+        command_names = [event[0] for event in events]
+        self.assertEqual(command_names, ["mysql", "mysqldump", "mysql"])
         self.assertIn("bookstack", events[1])
         self.assertIn("other_db", events[1])
         self.assertNotIn("mysql", events[1])
